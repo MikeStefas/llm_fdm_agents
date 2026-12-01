@@ -55,9 +55,9 @@ class FinalizerNode:
             ])
             output_text = str(res.content).strip()
             duration = time.perf_counter() - t_start
-            usage = res.usage_metadata
-            llm_client_tkns_in = usage["input_tokens"]
-            llm_client_tkns_out = usage["output_tokens"]
+            usage = getattr(res, "usage_metadata", None) or {}
+            llm_client_tkns_in = usage.get("input_tokens", 0)
+            llm_client_tkns_out = usage.get("output_tokens", 0)
             self.log_step(
                 state_step=state_step,
                 llm_client_tkns_in=llm_client_tkns_in,

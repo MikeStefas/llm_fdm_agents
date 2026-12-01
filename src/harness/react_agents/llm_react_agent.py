@@ -42,6 +42,7 @@ class LLMReactAgent(BaseReactAgent):
         messages = self.prepare_messages(state)
         t_substep_start = time.perf_counter()
         last_tool_input = None
+        seen_observations: set[tuple[str, str]] = set()
 
         try:
             for i in range(self.max_iter):
@@ -51,6 +52,13 @@ class LLMReactAgent(BaseReactAgent):
                 step_tkns_out = 0
 
                 # llm decides next action/tool and args
+                print(
+                    "\n" + "=" * 60
+                    + f"\n[LLM SUBAGENT INPUT ({self.subagent_name} | loop {substep_count})]\n"
+                    + f"Bound tools: {[t.name for t in self.tools]}\n\n"
+                    + f"Messages:\n{self.state_to_text(messages)}\n"
+                    + "=" * 60
+                )
                 t_api_start = time.perf_counter()
                 res = self.bound_llm.invoke(messages)
                 duration = time.perf_counter() - t_api_start
@@ -87,7 +95,9 @@ class LLMReactAgent(BaseReactAgent):
                 messages.append(res)  # log required tool
 
                 tool_msg, substep_error, last_tool_input, is_repeated = self.execute_tool_call(
-                    active_tool_call, last_input=last_tool_input
+                    active_tool_call,
+                    last_input=last_tool_input,
+                    seen_observations=seen_observations,
                 )
                 messages.append(tool_msg)  # log tool res
 

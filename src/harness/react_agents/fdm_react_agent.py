@@ -1,3 +1,4 @@
+import json
 import time
 from typing import Optional, cast
 from typing_extensions import override
@@ -5,6 +6,7 @@ from langchain_core.messages import (
     AIMessage,
     BaseMessage,
     HumanMessage,
+    SystemMessage,
 )
 from langchain_core.tools import Tool
 from langchain_openai import ChatOpenAI
@@ -45,6 +47,18 @@ class FDMReactAgent(BaseReactAgent):
         self.criteria = self._get_criteria()
         self.fdm_client = fdm_client
 
+    @staticmethod
+    def _get_tool_param_names(tool: Tool) -> tuple[set[str], set[str]]:
+        """Return (all_parameter_names, required_parameter_names) for a tool."""
+        try:
+            schema = tool.get_input_schema().model_json_schema()
+        except Exception:
+            args = getattr(tool, "args", None) or {}
+            return set(args.keys()), set(args.keys())
+        props = set((schema.get("properties") or {}).keys())
+        required = set(schema.get("required") or [])
+        return props, required
+
     @override
     def react(self, state: list[BaseMessage], state_step: int = 0, task_id: str | None = None) -> str:
         if self.log_path is None:
@@ -54,6 +68,7 @@ class FDMReactAgent(BaseReactAgent):
         messages = self.prepare_messages(state)
         t_substep_start = time.perf_counter()
         last_tool_input = None
+        seen_observations: set[tuple[str, str]] = set()
 
         try:
             for i in range(self.max_iter):
@@ -65,6 +80,17 @@ class FDMReactAgent(BaseReactAgent):
                 step_llm_out = 0
 
                 # fdm decides next action and calc usage
+                route_input = (
+                    f"State:\n{self.state_to_text(messages)}\n\n"
+                    f"Instructions:\n{FDM_REACT_INSTRUCTIONS_TEMPLATE.format(tools=list(self.criteria.keys()))}\n\n"
+                    f"Criteria:\n{json.dumps(self.criteria, indent=2)}"
+                )
+                print(
+                    "\n" + "=" * 60
+                    + f"\n[FDM SUBAGENT ROUTING INPUT ({self.subagent_name} | loop {substep_count})]\n"
+                    + f"{route_input}\n"
+                    + "=" * 60
+                )
                 t_fdm_start = time.perf_counter()
                 action, res = self._route(messages)
                 fdm_duration = time.perf_counter() - t_fdm_start
@@ -72,11 +98,6 @@ class FDMReactAgent(BaseReactAgent):
                     step_fdm_in += res.usage.input_tokens
                     step_fdm_out += res.usage.output_tokens
 
-                route_input = (
-                    f"State:\n{self.state_to_text(messages)}\n\n"
-                    f"Instructions:\n{FDM_REACT_INSTRUCTIONS_TEMPLATE.format(tools=list(self.criteria.keys()))}\n\n"
-                    f"Criteria:\n{self.criteria}"
-                )
                 print_state_to_console_and_md(
                     log_path=self.log_path,
                     title=f"fdm subagent routing ({self.subagent_name})",
@@ -86,7 +107,6 @@ class FDMReactAgent(BaseReactAgent):
 
                 # If finish action, generate final response directly
                 if action.lower() in ["no tool call", "finish"]:
-                    t_llm_start = time.perf_counter()
                     finish_prompt = list(messages) + [
                         HumanMessage(
                             content="You have gathered the necessary observations. "
@@ -94,7 +114,14 @@ class FDMReactAgent(BaseReactAgent):
                             "Do NOT output internal monologue or call any tools."
                         )
                     ]
-                    final_res = self.llm_client.invoke(finish_prompt, tool_choice="none")
+                    print(
+                        "\n" + "=" * 60
+                        + f"\n[FDM SUBAGENT SUMMARY INPUT ({self.subagent_name} | loop {substep_count})]\n"
+                        + f"Messages:\n{self.state_to_text(finish_prompt)}\n"
+                        + "=" * 60
+                    )
+                    t_llm_start = time.perf_counter()
+                    final_res = self._invoke_without_tools(finish_prompt)
                     llm_duration = time.perf_counter() - t_llm_start
                     if final_res.usage_metadata:
                         step_llm_in += final_res.usage_metadata["input_tokens"]
@@ -121,14 +148,40 @@ class FDMReactAgent(BaseReactAgent):
                     break
 
                 tool = self.tools_by_name[action]
+                all_params, required_params = self._get_tool_param_names(tool)
+                call_id = f"fdm_call_{state_step}_{substep_count}"
 
-                # llm generates arguments for tool call and calc usage
-                t_llm_start = time.perf_counter()
-                arg_res = self._generate_args(messages, action)
-                llm_duration = time.perf_counter() - t_llm_start
-                if arg_res.usage_metadata:
-                    step_llm_in += arg_res.usage_metadata["input_tokens"]
-                    step_llm_out += arg_res.usage_metadata["output_tokens"]
+                if not all_params:
+                    llm_duration = 0.0
+                    arg_res = AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": action,
+                                "args": {},
+                                "id": call_id,
+                                "type": "tool_call",
+                            }
+                        ],
+                    )
+                else:
+                    t_llm_start = time.perf_counter()
+                    arg_res = self._generate_args(messages, action)
+                    llm_duration = time.perf_counter() - t_llm_start
+                    if arg_res.usage_metadata:
+                        step_llm_in += arg_res.usage_metadata["input_tokens"]
+                        step_llm_out += arg_res.usage_metadata["output_tokens"]
+
+                    if not arg_res.tool_calls and not required_params:
+                        arg_res.content = ""
+                        arg_res.tool_calls = [
+                            {
+                                "name": action,
+                                "args": {},
+                                "id": call_id,
+                                "type": "tool_call",
+                            }
+                        ]
 
                 args_output = (
                     f"Tool Calls: {arg_res.tool_calls}"
@@ -174,7 +227,9 @@ class FDMReactAgent(BaseReactAgent):
                 messages.append(arg_res)  # log required tool
 
                 tool_msg, substep_error, last_tool_input, is_repeated = self.execute_tool_call(
-                    active_tool_call, last_input=last_tool_input
+                    active_tool_call,
+                    last_input=last_tool_input,
+                    seen_observations=seen_observations,
                 )
                 messages.append(tool_msg)  # log tool res
 
@@ -193,17 +248,22 @@ class FDMReactAgent(BaseReactAgent):
                     state_step=state_step,
                     task_id=task_id,
                 )
-
-            # If max_iter was reached conclude
-            if final_res is None:
-                return self.synthesize_fallback(
-                    messages=messages,
-                    substep_count=substep_count,
-                    state_step=state_step,
-                    task_id=task_id,
+                print_state_to_console_and_md(
+                    log_path=self.log_path,
+                    title=f"fdm subagent tool ({self.subagent_name})",
+                    input_text=f"Tool: {active_tool_call['name']}\nArgs: {json.dumps(active_tool_call['args'])}",
+                    output_text=str(tool_msg.content),
                 )
 
-            return str(final_res.content)
+            if final_res is not None and str(final_res.content).strip():
+                return str(final_res.content).strip()
+
+            return self.synthesize_fallback(
+                messages=messages,
+                substep_count=substep_count,
+                state_step=state_step,
+                task_id=task_id,
+            )
         except Exception as e:
             return self.handle_unhandled_exception(
                 e=e,
@@ -228,17 +288,44 @@ class FDMReactAgent(BaseReactAgent):
     def _generate_args(self, state: list[BaseMessage], action: str) -> AIMessage:
         """LLM generates arguments for tool call"""
         tool = self.tools_by_name[action]
+        arg_system = SystemMessage(
+            content=(
+                f"You are generating arguments for the selected tool '{action}'. "
+                f"You MUST invoke '{action}' now with valid arguments based on the conversation. "
+                "Do NOT finish or respond with plain text without calling the tool."
+            )
+        )
+        history = [m for m in state if not isinstance(m, SystemMessage)]
+        prompt = [arg_system, *history, HumanMessage(content=f"Invoke tool '{action}' now with valid arguments.")]
+        print(
+            "\n" + "=" * 60
+            + f"\n[FDM SUBAGENT ARGS INPUT ({self.subagent_name})]\n"
+            + f"Bound tool (single): {[tool.name]}\n\n"
+            + f"Messages:\n{self.state_to_text(prompt)}\n"
+            + "=" * 60
+        )
         bound_llm = self.llm_client.bind_tools([tool], parallel_tool_calls=False)
-        thought_msg = AIMessage(content=f"I will call tool '{action}' with the required arguments.")
-        prompt = list(state) + [thought_msg]
         return cast(AIMessage, bound_llm.invoke(prompt))
 
     def _get_criteria(self) -> dict[str, str]:
         criteria = {}
         for tool_name, tool in self.tools_by_name.items():
-            criteria[tool_name] = tool.description or tool_name
+            desc = (tool.description or tool_name).strip()
+            try:
+                schema = tool.get_input_schema().model_json_schema()
+            except Exception:
+                schema = {}
+            props = schema.get("properties") or {}
+            required = set(schema.get("required") or [])
+            if props:
+                param_parts = []
+                for pname, pinfo in props.items():
+                    ptype = pinfo.get("type", "any")
+                    req_tag = "required" if pname in required else f"default={pinfo.get('default')!r}"
+                    pdesc = str(pinfo.get("description") or "").strip()
+                    part = f"{pname} ({ptype}, {req_tag})" + (f": {pdesc}" if pdesc else "")
+                    param_parts.append(part)
+                desc = f"{desc} Parameters: {'; '.join(param_parts)}"
+            criteria[tool_name] = desc
         criteria[FDM_REACT_FINISH_ACTION] = FDM_REACT_FINISH_DESCRIPTION
         return criteria
-
-    def _state_to_text(self, state: list[BaseMessage]) -> str:
-        return self.state_to_text(state)

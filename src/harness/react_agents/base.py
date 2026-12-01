@@ -11,7 +11,6 @@ from harness.utils import append_to_csv, print_state_to_console_and_md
 
 class BaseReactAgent(ABC):
     subagent_name: str
-    reasoning: bool = False
     log_path: Optional[str]
     tools: list[Tool]
     tools_by_name: dict[str, Tool]
@@ -58,8 +57,9 @@ class BaseReactAgent(ABC):
         self,
         tool_call: dict,
         last_input: tuple[str, str] | None = None,
+        seen_observations: set[tuple[str, str]] | None = None,
     ) -> tuple[ToolMessage, str | None, tuple[str, str], bool]:
-        """Executes a tool call with built-in consecutive loop detection.
+        """Executes a tool call with consecutive-arg and duplicate-observation loop detection.
 
         Returns:
             (ToolMessage, error_str, current_input, is_repeated)
@@ -92,10 +92,36 @@ class BaseReactAgent(ABC):
         tool = self.tools_by_name[name]
         try:
             observation = tool.invoke(args)
-            return ToolMessage(content=str(observation), tool_call_id=tool_call_id), None, current_input, False
+            obs_text = str(observation)
+            norm_obs = obs_text.strip()
+            if seen_observations is not None and norm_obs:
+                obs_key = (name, norm_obs)
+                if obs_key in seen_observations:
+                    warn_msg = (
+                        f"Warning: Calling '{name}' with arguments {args} returned the exact same "
+                        "observation already seen earlier in this conversation (duplicate text omitted). "
+                        f"Do NOT rely on '{name}' returning new results for this line of inquiry — "
+                        "switch to a different tool, or finish by outputting no tool call."
+                    )
+                    return (
+                        ToolMessage(content=warn_msg, tool_call_id=tool_call_id),
+                        "Duplicate observation from tool call.",
+                        current_input,
+                        True,
+                    )
+                seen_observations.add(obs_key)
+            return ToolMessage(content=obs_text, tool_call_id=tool_call_id), None, current_input, False
         except Exception as e:
             err = f"Tool Error ({name}): {str(e)}"
             return ToolMessage(content=err, tool_call_id=tool_call_id), err, current_input, False
+
+    def _invoke_without_tools(self, messages: list[BaseMessage]):
+        if self.tools:
+            try:
+                return self.llm_client.bind_tools(self.tools, tool_choice="none").invoke(messages)
+            except Exception:
+                pass
+        return self.llm_client.invoke(messages)
 
     def synthesize_fallback(
         self,
@@ -112,7 +138,7 @@ class BaseReactAgent(ABC):
             )
         )
         t_api_start = time.perf_counter()
-        final_res = self.llm_client.invoke(messages, tool_choice="none")
+        final_res = self._invoke_without_tools(messages)
         duration = time.perf_counter() - t_api_start
         step_tkns_in = 0
         step_tkns_out = 0

@@ -10,6 +10,7 @@ from harness.mas_builder.mas_instances import (
     mas_4_fdm_orch_fdm_sub,
     mas_5_llm_orch_think_fdm_sub,
 )
+from harness.tools.web_search_tools import close_browser, reset_browser_session
 from harness.utils import reset_shared_directory
 
 # 1) Full LLM: LLM Orch (Think ON) + LLM Sub (Think ON)
@@ -34,7 +35,6 @@ configs = {
     # 4: conf_4,  # Full FDM: FDM Orch + FDM Sub
     5: conf_5,    # LLM Orch (Think) + FDM Sub
 }
-
 # Use 5 reasoning tasks for quick comparison, or switch to 60_task_subset_val.json for full benchmark
 tasks_path = "stratified_dataset/5_reasoning_tasks.json"
 # tasks_path = "stratified_dataset/60_task_subset_val.json"
@@ -74,7 +74,11 @@ if __name__ == "__main__":
                 question += f"\n\nProvided file is located at: {file_path}"
 
             os.makedirs(f"results/mas_{conf_id}", exist_ok=True)
-            mas.set_log_path(f"results/mas_{conf_id}/mas_log_{task_id}.csv")
+            task_log_path = f"results/mas_{conf_id}/mas_log_{task_id}.csv"
+            for stale_path in (task_log_path, task_log_path[:-4] + ".md"):
+                if os.path.exists(stale_path):
+                    os.remove(stale_path)
+            mas.set_log_path(task_log_path)
 
             print(f"[{i + 1}/{len(tasks)}] Task ID: {task_id}")
             initial_state = {
@@ -83,6 +87,7 @@ if __name__ == "__main__":
             }
 
             try:
+                reset_browser_session(session_id=task_id)
                 res = graph.invoke(initial_state)
                 final_msg = res["messages"][-1].content
 
@@ -98,4 +103,7 @@ if __name__ == "__main__":
                 print(f"Error on task {task_id}: {e}\n" + "-" * 50)
             finally:
                 reset_shared_directory()
+                reset_browser_session()
                 os.system("rm -rf data/gaia/*/")
+
+    close_browser()

@@ -39,21 +39,21 @@ def convert_to_base64(file_path: str, max_dimension: int | None = 2048) -> str:
 def ocr_image(
     path: str,
     prompt: str = "Transcribe all visible text, letters, numbers, and symbols in this image accurately and verbatim.",
-    model_name: str | None = None,
 ) -> str:
-    """Extracts and transcribes all text from an image using an OpenRouter multimodal vision LLM.
+    """Extracts and transcribes visible text, numbers, and tables verbatim from an image file.
+
+    Prefer 'ocr_image' for dense text transcription and 'inspect_image' for charts, diagrams, photos, or visual reasoning.
 
     Args:
         path: Path to the image file.
         prompt: Specific transcription instruction (defaults to verbatim text extraction).
-        model_name: Optional vision model name.
     """
     if not os.path.exists(path):
         return f"Error: Image '{path}' not found."
     try:
         img_base64 = convert_to_base64(path, max_dimension=2048)
         llm = ChatOpenAI(
-            model=model_name or "qwen/qwen3.5-9b",
+            model="qwen/qwen3.5-9b",
             api_key=os.getenv("OPENROUTER_API_KEY"),
             base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
             temperature=0.0,
@@ -81,7 +81,9 @@ def inspect_image(
     path: str,
     prompt: str = "Describe this image in detail. If there is text, charts, numbers, objects or diagrams, report them accurately.",
 ) -> str:
-    """Inspects an image using an OpenRouter multimodal vision LLM.
+    """Inspects an image visually to analyze charts, diagrams, photos, colors, layouts, or objects.
+
+    Prefer 'inspect_image' for visual reasoning and 'ocr_image' for verbatim text transcription.
 
     Args:
         path: Absolute or relative path to the image file.
@@ -200,8 +202,9 @@ def analyze_video(
     video_url: str,
     prompt: str = "These are frames from a video. Create a short description of the video content, answering any specific question asked.",
 ) -> str:
-    """Visually analyzes a video (YouTube URL or local video file) using OpenCV (cv2) frame extraction
-    and our multimodal vision LLM following the OpenAI Cookbook standard.
+    """Visually analyzes video frames/scenes from a local video file or YouTube/web video URL.
+
+    Use when visual inspection of video content is needed (rather than spoken dialogue, which uses 'get_youtube_transcript').
 
     Args:
         video_url: Local video file path or YouTube/web video URL.

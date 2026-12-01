@@ -9,15 +9,9 @@ load_dotenv(override=True)
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_FDM_BASE_URL = "https://openrouter.ai/api"
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-DEFAULT_LLM_MODEL = "qwen/qwen3.8-27b"
+DEFAULT_LLM_MODEL = os.getenv("LLM_MODEL", "qwen/qwen3.8-27b")
 DEFAULT_FDM_MODEL = "cloudflare/clef-flash"
-
-LOCAL_LLAMACPP_BASE_URL = "http://127.0.0.1:8080/v1"
-LOCAL_LLAMACPP_MODEL = "/home/mike/.lmstudio/models/LiquidAI/LFM3-1.7B-GGUF/LFM3-1.7B-Q4_K_M.gguf"
-
-
 
 PINNED_PROVIDER_EXTRA_BODY = {
     "provider": {
@@ -46,17 +40,6 @@ class DeterministicFDMClient(TypeSafeClient):
         )
 
 
-# local_llm_client = ChatOpenAI(
-#     model=LOCAL_LLAMACPP_MODEL,
-#     api_key="not-needed",
-#     base_url=LOCAL_LLAMACPP_BASE_URL,
-#     max_tokens=4096,
-#     seed=42,
-#     request_timeout=120.0,
-#     max_retries=1,
-# )
-local_llm_client = None
-
 llm_client_thinking_off = ChatOpenAI(
     model=DEFAULT_LLM_MODEL,
     api_key=OPENROUTER_API_KEY,
@@ -77,8 +60,6 @@ llm_client_thinking_on = ChatOpenAI(
     max_retries=2,
     extra_body=PINNED_PROVIDER_EXTRA_BODY,
 )
-
-llm_client = llm_client_thinking_off
 
 finalizer_llm_client = ChatOpenAI(
     model=DEFAULT_LLM_MODEL,
@@ -103,16 +84,11 @@ __all__ = [
     "OPENROUTER_API_KEY",
     "OPENROUTER_BASE_URL",
     "OPENROUTER_FDM_BASE_URL",
-    "GEMINI_API_KEY",
     "DEFAULT_LLM_MODEL",
     "DEFAULT_FDM_MODEL",
-    "LOCAL_LLAMACPP_BASE_URL",
-    "LOCAL_LLAMACPP_MODEL",
     "PINNED_PROVIDER_EXTRA_BODY",
     "DeterministicFDMClient",
-    "llm_client",
     "finalizer_llm_client",
-    "local_llm_client",
     "llm_client_thinking_off",
     "llm_client_thinking_on",
     "fdm_client",

@@ -3,9 +3,6 @@ from harness.utils.descriptions import (
     FINALIZER_OPTION_DESCRIPTION,
 )
 
-NEXT_SUBAGENT_FIELD_DESCRIPTION = "The name of the next subagent to act, or 'finalizer'"
-SUBAGENT_PROMPT_FIELD_DESCRIPTION = "The instructions or prompt for the chosen subagent to execute"
-
 LLM_ORCHESTRATOR_SYSTEM_PROMPT = """You are the orchestrator of a team of subagents.
 Given the current task state and previous agent observations, select the single best option to act next.
 
@@ -24,8 +21,6 @@ FDM_ORCHESTRATOR_INSTRUCTIONS = (
 __all__ = [
     "FINALIZER_DESCRIPTION",
     "FINALIZER_OPTION_DESCRIPTION",
-    "NEXT_SUBAGENT_FIELD_DESCRIPTION",
-    "SUBAGENT_PROMPT_FIELD_DESCRIPTION",
     "LLM_ORCHESTRATOR_SYSTEM_PROMPT",
     "FDM_ORCHESTRATOR_INSTRUCTIONS",
 ]

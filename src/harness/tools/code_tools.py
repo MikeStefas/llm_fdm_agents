@@ -1,4 +1,3 @@
-import os
 import subprocess
 import warnings
 
@@ -20,11 +19,11 @@ class BashCommandInput(BaseModel):
 
 @tool("python_interpreter", args_schema=PythonCodeInput)
 def python_repl(code: str) -> str:
-    """Execute Python code safely inside an isolated Docker container with pre-installed scientific libraries.
+    """Execute Python code safely inside an offline isolated Docker container (--net=none; no internet access).
 
     Available libraries: pandas, numpy, scipy, sympy, mpmath, pyarrow, fastparquet, openpyxl,
     xlsxwriter, xlrd, pypdf, pdfplumber, python-docx, python-pptx, biopython, python-chess, pillow,
-    opencv, pydub, beautifulsoup4, requests, tabulate, markitdown, librosa, soundfile, stockfish.
+    opencv, pydub, beautifulsoup4, tabulate, markitdown, librosa, soundfile, stockfish.
     The GAIA data directory is mounted read-only at 'data/' and can be accessed directly.
     The shared workspace directory is mounted read-write at 'shared/' and '/workspace/shared/'.
     """
@@ -62,7 +61,10 @@ def python_repl(code: str) -> str:
 
 @tool("bash_shell", args_schema=BashCommandInput)
 def shell_tool(command: str) -> str:
-    """Execute a bash command safely inside an isolated Docker container."""
+    """Execute a bash command safely inside an offline isolated Docker container (--net=none; no internet access).
+
+    Mounts 'data/' read-only and 'shared/' read-write; includes pre-installed CLI tools such as ffmpeg and stockfish.
+    """
     cmd = [
         "docker",
         "run",

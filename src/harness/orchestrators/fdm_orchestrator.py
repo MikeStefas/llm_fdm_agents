@@ -1,3 +1,4 @@
+import json
 import time
 from typing import Optional
 from typing_extensions import override
@@ -35,11 +36,19 @@ class FDMOrchestrator(BaseOrchestrator):
         t_start = time.perf_counter()
         task_id = state.task_id
 
+        state_text = self.state_to_text(state)
         available_options = dict(self.agent_descriptions)
         available_options["finalizer"] = FINALIZER_OPTION_DESCRIPTION
 
+        input_text = (
+            f"State:\n{state_text}\n\n"
+            f"Instructions:\n{FDM_ORCHESTRATOR_INSTRUCTIONS}\n\n"
+            f"Criteria (available_options):\n{json.dumps(available_options, indent=2)}"
+        )
+        print("\n" + "=" * 60 + "\n[FDM ORCHESTRATOR INPUT]\n" + input_text + "\n" + "=" * 60)
+
         res = self.fdm_client.system_one(
-            state=self.state_to_text(state),
+            state=state_text,
             questions={
                 "next_subagent": Choice(
                     instructions=FDM_ORCHESTRATOR_INSTRUCTIONS,
@@ -47,7 +56,7 @@ class FDMOrchestrator(BaseOrchestrator):
                 )
             },
         )
-   
+
         t_end = time.perf_counter()
 
         decision = str(res.answers["next_subagent"].choice).strip().strip("'\"").lower()
@@ -61,11 +70,6 @@ class FDMOrchestrator(BaseOrchestrator):
         step_val = state.state_step
         self.log_step(step_val, decision, res, t_end - t_start, error, task_id=task_id)
 
-        input_text = (
-            f"State:\n{self.state_to_text(state)}\n\n"
-            f"Instructions:\n{FDM_ORCHESTRATOR_INSTRUCTIONS}\n\n"
-            f"Available options:\n{available_options}"
-        )
         print_state_to_console_and_md(
             log_path=self.log_path,
             title="fdm orch",

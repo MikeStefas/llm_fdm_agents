@@ -17,85 +17,53 @@ from harness.utils import (
     WEB_SEARCH_DESCRIPTION,
 )
 
-llm_web_search_thinking_on = LLMReactAgent(
-    subagent_name="web_search",
-    tools=WEB_SEARCH_TOOLS,
-    description=WEB_SEARCH_DESCRIPTION,
-    llm_client=llm_client_thinking_on,
+_SUBAGENT_SPECS = (
+    ("web_search", WEB_SEARCH_TOOLS, WEB_SEARCH_DESCRIPTION),
+    ("doc_reader", DOC_READER_TOOLS, DOC_READER_DESCRIPTION),
+    ("media_reader", MEDIA_READER_TOOLS, MEDIA_READER_DESCRIPTION),
+    ("code_interpreter", CODE_TOOLS, CODE_INTERPRETER_DESCRIPTION),
 )
 
-llm_doc_reader_thinking_on = LLMReactAgent(
-    subagent_name="doc_reader",
-    tools=DOC_READER_TOOLS,
-    description=DOC_READER_DESCRIPTION,
-    llm_client=llm_client_thinking_on,
-)
 
-llm_media_reader_thinking_on = LLMReactAgent(
-    subagent_name="media_reader",
-    tools=MEDIA_READER_TOOLS,
-    description=MEDIA_READER_DESCRIPTION,
-    llm_client=llm_client_thinking_on,
-)
+def create_llm_subagents() -> list[LLMReactAgent]:
+    """Create a fresh set of LLM-backed ReAct subagents for one MAS instance."""
+    return [
+        LLMReactAgent(
+            subagent_name=name,
+            tools=tools,
+            description=desc,
+            llm_client=llm_client_thinking_on,
+        )
+        for name, tools, desc in _SUBAGENT_SPECS
+    ]
 
-llm_code_interpreter_thinking_on = LLMReactAgent(
-    subagent_name="code_interpreter",
-    tools=CODE_TOOLS,
-    description=CODE_INTERPRETER_DESCRIPTION,
-    llm_client=llm_client_thinking_on,
-)
 
-llm_subagents_thinking_on = [
+def create_fdm_subagents() -> list[FDMReactAgent]:
+    """Create a fresh set of FDM-routed ReAct subagents for one MAS instance."""
+    return [
+        FDMReactAgent(
+            subagent_name=name,
+            tools=tools,
+            description=desc,
+            fdm_client=fdm_client,
+            llm_client=llm_client_thinking_on,
+        )
+        for name, tools, desc in _SUBAGENT_SPECS
+    ]
+
+
+llm_subagents_thinking_on = create_llm_subagents()
+(
     llm_web_search_thinking_on,
     llm_doc_reader_thinking_on,
     llm_media_reader_thinking_on,
     llm_code_interpreter_thinking_on,
-]
+) = llm_subagents_thinking_on
 
-llm_subagents_thinking_off = llm_subagents_thinking_on
-
-fdm_web_search_thinking_on = FDMReactAgent(
-    subagent_name="web_search",
-    tools=WEB_SEARCH_TOOLS,
-    description=WEB_SEARCH_DESCRIPTION,
-    fdm_client=fdm_client,
-    llm_client=llm_client_thinking_on,
-)
-
-fdm_doc_reader_thinking_on = FDMReactAgent(
-    subagent_name="doc_reader",
-    tools=DOC_READER_TOOLS,
-    description=DOC_READER_DESCRIPTION,
-    fdm_client=fdm_client,
-    llm_client=llm_client_thinking_on,
-)
-
-fdm_media_reader_thinking_on = FDMReactAgent(
-    subagent_name="media_reader",
-    tools=MEDIA_READER_TOOLS,
-    description=MEDIA_READER_DESCRIPTION,
-    fdm_client=fdm_client,
-    llm_client=llm_client_thinking_on,
-)
-
-fdm_code_interpreter_thinking_on = FDMReactAgent(
-    subagent_name="code_interpreter",
-    tools=CODE_TOOLS,
-    description=CODE_INTERPRETER_DESCRIPTION,
-    fdm_client=fdm_client,
-    llm_client=llm_client_thinking_on,
-)
-
-fdm_subagents_thinking_on = [
+fdm_subagents_thinking_on = create_fdm_subagents()
+(
     fdm_web_search_thinking_on,
     fdm_doc_reader_thinking_on,
     fdm_media_reader_thinking_on,
     fdm_code_interpreter_thinking_on,
-]
-
-fdm_subagents_thinking_off = fdm_subagents_thinking_on
-
-SUBAGENTS_BY_CONFIG = {
-    "llm_thinking_on": llm_subagents_thinking_on,
-    "fdm_thinking_on": fdm_subagents_thinking_on,
-}
+) = fdm_subagents_thinking_on

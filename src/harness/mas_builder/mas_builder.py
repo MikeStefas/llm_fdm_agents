@@ -61,6 +61,7 @@ class MultiAgentSystem:
                 )
         self.orchestrator.ensure_has_subagents()
 
+        self.builder = StateGraph(State)
         self._create_orchestrator_node()
         self._create_all_subagent_nodes()
         self._create_finalizer_node()
@@ -69,20 +70,39 @@ class MultiAgentSystem:
         return self.builder.compile()
 
     def _create_orchestrator_node(self):
+        valid_actions = [s.subagent_name for s in self.subagents] + ["finalizer"]
+
         def orchestrator_node(state: State) -> dict:
             decision = self.orchestrator(state)
             if isinstance(decision, dict):
-                return {
-                    "next_subagent": str(decision["next_subagent"]).strip(),
-                    "subagent_prompt": str(decision["subagent_prompt"]),
-                    "state_step": state.state_step + 1,
-                    "task_id": state.task_id,
-                }
-            return {
-                "next_subagent": str(decision).strip(),
-                "state_step": state.state_step + 1,
+                next_action = str(decision["next_subagent"]).strip()
+                subagent_prompt = str(decision["subagent_prompt"])
+            else:
+                next_action = str(decision).strip()
+                subagent_prompt = None
+
+            next_step = state.state_step + 1
+            extra_messages: list[AnyMessage] = []
+            if next_action not in valid_actions and next_step < self.max_steps:
+                extra_messages.append(
+                    HumanMessage(
+                        content=(
+                            f"Invalid action '{next_action}'. "
+                            f"Respond with ONLY one of: {', '.join(valid_actions)}."
+                        )
+                    )
+                )
+
+            update: dict = {
+                "next_subagent": next_action,
+                "state_step": next_step,
                 "task_id": state.task_id,
             }
+            if subagent_prompt is not None:
+                update["subagent_prompt"] = subagent_prompt
+            if extra_messages:
+                update["messages"] = extra_messages
+            return update
 
         self.builder.add_node("orchestrator", orchestrator_node)
         return orchestrator_node
@@ -122,16 +142,22 @@ class MultiAgentSystem:
         return finalizer_node
 
     def _add_edges(self):
-        self.builder.add_edge(START, "orchestrator")
+        self.builder.add_conditional_edges(
+            START,
+            self._entry_condition,
+            {"orchestrator": "orchestrator", "finalizer": "finalizer"},
+        )
         for subagent in self.subagents:
             name = subagent.subagent_name
-            self.builder.add_edge(name, "orchestrator")
+            self.builder.add_conditional_edges(
+                name,
+                self._post_subagent_condition,
+                {"orchestrator": "orchestrator", "finalizer": "finalizer"},
+            )
         self.builder.add_edge("finalizer", END)
 
-        routing_destinations = {}
-        for subagent in self.subagents:
-            name = subagent.subagent_name
-            routing_destinations[name] = name
+        routing_destinations = {subagent.subagent_name: subagent.subagent_name for subagent in self.subagents}
+        routing_destinations["orchestrator"] = "orchestrator"
         routing_destinations["finalizer"] = "finalizer"
 
         self.builder.add_conditional_edges(
@@ -140,14 +166,19 @@ class MultiAgentSystem:
             routing_destinations,
         )
 
-    def _routing_condition(self, state: State) -> str:
-        if state.state_step >= self.max_steps:
-            return "finalizer"
+    def _entry_condition(self, state: State) -> str:
+        return "finalizer" if state.state_step >= self.max_steps else "orchestrator"
 
+    def _post_subagent_condition(self, state: State) -> str:
+        return "finalizer" if state.state_step >= self.max_steps else "orchestrator"
+
+    def _routing_condition(self, state: State) -> str:
         for subagent in self.subagents:
             if state.next_subagent == subagent.subagent_name:
                 return subagent.subagent_name
-        return "finalizer"
+        if state.next_subagent == "finalizer" or state.state_step >= self.max_steps:
+            return "finalizer"
+        return "orchestrator"
 
     def set_log_path(self, new_log_path: Optional[str] = None):
         if new_log_path:

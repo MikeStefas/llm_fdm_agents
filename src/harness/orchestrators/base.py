@@ -2,24 +2,10 @@ from abc import ABC, abstractmethod
 from typing import Optional
 from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, Field
 from typesafe_sdk import SystemOneResponse, TypeSafeClient
 from harness.react_agents.base import BaseReactAgent
 from harness.utils import append_to_csv
-from harness.utils.orchestrator_prompts import (
-    NEXT_SUBAGENT_FIELD_DESCRIPTION,
-    SUBAGENT_PROMPT_FIELD_DESCRIPTION,
-)
 from harness.utils.state_formatter import state_to_text
-
-
-class NextSubagentDecision(BaseModel):
-    next_subagent: str = Field(description=NEXT_SUBAGENT_FIELD_DESCRIPTION)
-
-
-class DualOrchestratorDecision(BaseModel):
-    next_subagent: str = Field(description=NEXT_SUBAGENT_FIELD_DESCRIPTION)
-    subagent_prompt: str = Field(description=SUBAGENT_PROMPT_FIELD_DESCRIPTION)
 
 
 class BaseOrchestrator(ABC):

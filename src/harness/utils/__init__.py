@@ -6,7 +6,6 @@ from harness.utils.descriptions import (
     MEDIA_READER_DESCRIPTION,
     WEB_SEARCH_DESCRIPTION,
 )
-from harness.utils.fdm_client import DeterministicFDMClient
 from harness.utils.finalizer_prompts import (
     FINALIZER_TASK_PROMPT_TEMPLATE,
     GAIA_FINALIZER_PROMPT,
@@ -16,8 +15,6 @@ from harness.utils.orchestrator_prompts import (
     FDM_ORCHESTRATOR_INSTRUCTIONS,
     FINALIZER_OPTION_DESCRIPTION,
     LLM_ORCHESTRATOR_SYSTEM_PROMPT,
-    NEXT_SUBAGENT_FIELD_DESCRIPTION,
-    SUBAGENT_PROMPT_FIELD_DESCRIPTION,
 )
 from harness.utils.react_agent_prompts import (
     CODE_INTERPRETER_SYSTEM_PROMPT,
@@ -80,8 +77,6 @@ __all__ = [
     "GAIA_FINALIZER_PROMPT",
     "FINALIZER_TASK_PROMPT_TEMPLATE",
     "FINALIZER_OPTION_DESCRIPTION",
-    "NEXT_SUBAGENT_FIELD_DESCRIPTION",
-    "SUBAGENT_PROMPT_FIELD_DESCRIPTION",
     "LLM_ORCHESTRATOR_SYSTEM_PROMPT",
     "FDM_ORCHESTRATOR_INSTRUCTIONS",
     "FDM_REACT_INSTRUCTIONS_TEMPLATE",
@@ -94,6 +89,4 @@ __all__ = [
     "SUBAGENT_SYSTEM_PROMPTS",
     "get_subagent_system_prompt",
     "state_to_text",
-    # Deterministic FDM Client
-    "DeterministicFDMClient",
 ]
