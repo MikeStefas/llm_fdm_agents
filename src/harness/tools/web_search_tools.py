@@ -799,7 +799,16 @@ _raw_tavily_search = TavilySearch(max_results=5, topic="general", tavily_api_key
 @my_vcr.use_cassette("tavily_search.yaml")
 def tavily_search(query: str) -> str:
     """Searches the web using Tavily and returns titles, snippets, and page URLs."""
-    res = _raw_tavily_search.invoke({"query": query})
+    max_retries = 6
+    for attempt in range(max_retries + 1):
+        try:
+            res = _raw_tavily_search.invoke({"query": query})
+            break
+        except Exception as e:
+            if attempt == max_retries:
+                raise
+            print(f"[Tavily] Error ({e}), retrying in 45s ({attempt + 1}/{max_retries})...")
+            time.sleep(45)
     if isinstance(res, dict):
         results = res.get("results", [])
         formatted = []

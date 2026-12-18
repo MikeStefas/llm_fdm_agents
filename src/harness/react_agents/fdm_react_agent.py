@@ -25,6 +25,7 @@ class FDMReactAgent(BaseReactAgent):
     criteria: dict[str, str]
     fdm_client: TypeSafeClient
     llm_client: ChatOpenAI
+    summary_llm_client: ChatOpenAI
 
     def __init__(
         self,
@@ -33,6 +34,7 @@ class FDMReactAgent(BaseReactAgent):
         description: str,
         fdm_client: TypeSafeClient,
         llm_client: ChatOpenAI,
+        summary_llm_client: Optional[ChatOpenAI] = None,
         log_path: Optional[str] = None,
         max_iter: int = 12,
     ) -> None:
@@ -46,6 +48,16 @@ class FDMReactAgent(BaseReactAgent):
         )
         self.criteria = self._get_criteria()
         self.fdm_client = fdm_client
+        self.summary_llm_client = summary_llm_client or llm_client
+
+    @override
+    def _summarise(self, messages: list[BaseMessage]):
+        if self.tools:
+            try:
+                return self.summary_llm_client.bind_tools(self.tools, tool_choice="none").invoke(messages)
+            except Exception:
+                pass
+        return self.summary_llm_client.invoke(messages)
 
     @staticmethod
     def _get_tool_param_names(tool: Tool) -> tuple[set[str], set[str]]:
@@ -80,8 +92,10 @@ class FDMReactAgent(BaseReactAgent):
                 step_llm_out = 0
 
                 # fdm decides next action and calc usage
+                route_messages = [m for m in messages if not isinstance(m, SystemMessage)]
+                route_state_text = f"Role: {self.subagent_name}\n{self.state_to_text(route_messages)}"
                 route_input = (
-                    f"State:\n{self.state_to_text(messages)}\n\n"
+                    f"State:\n{route_state_text}\n\n"
                     f"Instructions:\n{FDM_REACT_INSTRUCTIONS_TEMPLATE.format(tools=list(self.criteria.keys()))}\n\n"
                     f"Criteria:\n{json.dumps(self.criteria, indent=2)}"
                 )
@@ -121,7 +135,7 @@ class FDMReactAgent(BaseReactAgent):
                         + "=" * 60
                     )
                     t_llm_start = time.perf_counter()
-                    final_res = self._invoke_without_tools(finish_prompt)
+                    final_res = self._summarise(finish_prompt)
                     llm_duration = time.perf_counter() - t_llm_start
                     if final_res.usage_metadata:
                         step_llm_in += final_res.usage_metadata["input_tokens"]
@@ -275,8 +289,11 @@ class FDMReactAgent(BaseReactAgent):
 
     def _route(self, state: list[BaseMessage]) -> tuple[str, SystemOneResponse]:
         """FDM decides next tool call """
+        #rm unecessary llm sys prompt
+        route_state = [m for m in state if not isinstance(m, SystemMessage)]
+
         res = self.fdm_client.system_one(
-            state=self.state_to_text(state),
+            state=f"Role: {self.subagent_name}\n{self.state_to_text(route_state)}",
             questions={"next_action": Choice(
                 instructions=FDM_REACT_INSTRUCTIONS_TEMPLATE.format(tools=list(self.criteria.keys())),
                 criteria=self.criteria,
@@ -290,6 +307,7 @@ class FDMReactAgent(BaseReactAgent):
         tool = self.tools_by_name[action]
         arg_system = SystemMessage(
             content=(
+                f"{self.system_prompt}\n\n"
                 f"You are generating arguments for the selected tool '{action}'. "
                 f"You MUST invoke '{action}' now with valid arguments based on the conversation. "
                 "Do NOT finish or respond with plain text without calling the tool."
@@ -304,7 +322,7 @@ class FDMReactAgent(BaseReactAgent):
             + f"Messages:\n{self.state_to_text(prompt)}\n"
             + "=" * 60
         )
-        bound_llm = self.llm_client.bind_tools([tool], parallel_tool_calls=False)
+        bound_llm = self.llm_client.bind_tools([tool], parallel_tool_calls=False, tool_choice=tool.name)
         return cast(AIMessage, bound_llm.invoke(prompt))
 
     def _get_criteria(self) -> dict[str, str]:

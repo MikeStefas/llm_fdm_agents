@@ -31,7 +31,7 @@ class LLMReactAgent(BaseReactAgent):
             log_path=log_path,
             max_iter=max_iter,
         )
-        self.bound_llm = self.llm_client.bind_tools(self.tools)
+        self.bound_llm = self.llm_client.bind_tools(self.tools, parallel_tool_calls=False)
 
     @override
     def react(self, state: list[BaseMessage], state_step: int = 0, task_id: str | None = None) -> str:

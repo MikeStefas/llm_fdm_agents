@@ -29,9 +29,9 @@ conf_4 = mas_4_fdm_orch_fdm_sub
 conf_5 = mas_5_llm_orch_think_fdm_sub
 
 configs = {
-    # 1: conf_1,  # LLM Orch (Think) + LLM Sub
+    1: conf_1,  # LLM Orch (Think) + LLM Sub
     # 2: conf_2,  # FDM Orch + LLM Sub
-    # 3: conf_3,  # LLM Orch (No-Think) + LLM Sub
+    3: conf_3,  # LLM Orch (No-Think) + LLM Sub
     # 4: conf_4,  # Full FDM: FDM Orch + FDM Sub
     5: conf_5,    # LLM Orch (Think) + FDM Sub
 }

@@ -1,5 +1,6 @@
 from config import (
     fdm_client,
+    llm_client_thinking_off,
     llm_client_thinking_on,
 )
 from harness.react_agents.fdm_react_agent import FDMReactAgent
@@ -47,6 +48,7 @@ def create_fdm_subagents() -> list[FDMReactAgent]:
             description=desc,
             fdm_client=fdm_client,
             llm_client=llm_client_thinking_on,
+            summary_llm_client=llm_client_thinking_off,
         )
         for name, tools, desc in _SUBAGENT_SPECS
     ]
